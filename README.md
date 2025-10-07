@@ -1,6 +1,50 @@
-# Universal HTML Report Generator
+*“I told my script to write a report about itself , it hasn’t stopped since.”*  
 
-A Python package that automatically captures all logs, prints, debug messages, plots, and tables into beautiful HTML reports. Just import and use - it works everywhere!
+# 📊 Universal HTML Report Generator  
+
+A Python package that automatically turns your logs, prints, debug messages, tables, and plots into a clean, shareable HTML report.  
+
+No setup hassle. No notebook overhead. Just `import html_report` , and everything you print, log, or plot is captured automatically.  
+
+🔗 **Repo:** https://github.com/GhoshSrinjoy/Universal-Report-Generator  
+
+---
+
+## Executive Summary  
+
+**The Universal HTML Report Generator** makes any Python script self-documenting.  
+It quietly captures console output, logs, errors, tables, and even Matplotlib plots , then stitches them into a polished HTML report.  
+
+Perfect for:  
+- Data analysis pipelines  
+- ML experiment tracking  
+- Debug logging  
+- ETL process reporting  
+- Teaching, demos, or research notes  
+
+**In short:** write code as usual , it does the reporting for you. ⚡  
+
+---
+
+## Business Problem  
+
+Python projects often scatter results across terminals, notebooks, and log files.  
+That means context gets lost, especially when debugging or sharing work.  
+
+**This package fixes that** by creating a single, reproducible report that automatically collects everything your program produces , no rewrites, no configuration.  
+
+It’s like having a built-in data diary that keeps perfect notes while you code.  
+
+---
+
+## Methodology  
+
+**How it works**  
+- Wraps stdout, stderr, and the logging module  
+- Captures Matplotlib plots on `plt.show()`  
+- Formats data frames and dictionaries into tables  
+- Writes all content (text, logs, plots, code, errors) to an HTML report  
+
 
 ## Installation
 
