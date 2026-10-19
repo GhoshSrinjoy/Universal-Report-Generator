@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,26 +7,39 @@ name = "html-report"
 dynamic = ["version"]
 description = "Turn any Python run into one self-contained, shareable HTML report: prints, logs, tables, plots and crashes."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Srinjoy Ghosh" }]
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 dependencies = []
+keywords = ["report", "html", "logging", "stdout", "capture", "matplotlib", "pandas", "experiments"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Debuggers",
+    "Topic :: System :: Logging",
+    "Typing :: Typed",
+]
 
 [project.optional-dependencies]
 tables = ["pandas"]
 plots = ["matplotlib"]
 all = ["pandas", "matplotlib"]
-dev = ["pytest", "pandas", "matplotlib", "numpy"]
+dev = ["pytest", "pandas", "matplotlib", "numpy", "build"]
 
 [project.scripts]
 html-report = "html_report.cli:main"
 
 [tool.setuptools]
-packages = ["html_report"]
+packages = ["html_report", "html_report.assets"]
 py-modules = ["html_report_generator"]
 
 [tool.setuptools.package-data]
-html_report = ["assets/*.css", "assets/*.js"]
+html_report = ["py.typed"]
+"html_report.assets" = ["*.css", "*.js"]
 
 [tool.setuptools.dynamic]
 version = { attr = "html_report._version.__version__" }
