@@ -4,7 +4,7 @@ Example usage of the HTML report generator
 Shows how to use it in different scenarios
 """
 
-import html_report_generator as report
+import html_report as report
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt

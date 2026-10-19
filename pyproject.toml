@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "html-report"
+dynamic = ["version"]
+description = "Turn any Python run into one self-contained, shareable HTML report: prints, logs, tables, plots and crashes."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Srinjoy Ghosh" }]
+requires-python = ">=3.8"
+dependencies = []
+
+[project.optional-dependencies]
+tables = ["pandas"]
+plots = ["matplotlib"]
+all = ["pandas", "matplotlib"]
+dev = ["pytest", "pandas", "matplotlib", "numpy"]
+
+[project.scripts]
+html-report = "html_report.cli:main"
+
+[tool.setuptools]
+packages = ["html_report"]
+py-modules = ["html_report_generator"]
+
+[tool.setuptools.package-data]
+html_report = ["assets/*.css", "assets/*.js"]
+
+[tool.setuptools.dynamic]
+version = { attr = "html_report._version.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
