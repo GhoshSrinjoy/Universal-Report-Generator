@@ -173,3 +173,7 @@ python -m pytest
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+More of my work: [projects](https://ghoshsrinjoy.github.io/projects/) and [machine learning playgrounds](https://ghoshsrinjoy.github.io/spaces/) that run in your browser.
