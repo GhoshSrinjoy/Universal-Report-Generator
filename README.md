@@ -4,6 +4,7 @@
 
 *"I told my script to write a report about itself. It hasn't stopped since."*
 
+[![Tests](https://github.com/GhoshSrinjoy/Universal-Report-Generator/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/GhoshSrinjoy/Universal-Report-Generator/actions/workflows/tests.yml)
 [![Version 2.1.0](https://img.shields.io/badge/version-2.1.0-1b64be)](#upgrading)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?logo=python&logoColor=white)](#installation)
 [![Tested on Windows and Linux](https://img.shields.io/badge/tested%20on-Windows%20%7C%20Linux-1b64be)](#development)
@@ -195,6 +196,8 @@ Runnable scripts in [examples/](examples/README.md):
 pip install -e ".[dev]"
 python -m pytest
 ```
+
+The tests also run on Windows and Linux, with Python 3.9, 3.12 and 3.15, for every pull request and every push to `main`.
 
 ## License
 
