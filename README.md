@@ -1,90 +1,73 @@
-*"I told my script to write a report about itself. It hasn't stopped since."*
+<div align="center">
 
 # 📊 Universal HTML Report Generator
 
-A Python package that automatically turns your logs, prints, debug messages, tables and plots into a clean, shareable HTML report.
+*"I told my script to write a report about itself. It hasn't stopped since."*
 
-No setup hassle. No notebook overhead. Add `report.init()` to a script, or run it unchanged with `python -m html_report`, and everything it prints, logs or plots is captured automatically. If the script crashes, the report says so and shows you where.
+[![Version 2.1.0](https://img.shields.io/badge/version-2.1.0-1b64be)](#upgrading)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?logo=python&logoColor=white)](#installation)
+[![Tested on Windows and Linux](https://img.shields.io/badge/tested%20on-Windows%20%7C%20Linux-1b64be)](#development)
+[![Dependencies: none](https://img.shields.io/badge/dependencies-none-0b8a24)](#installation)
+[![Types: included](https://img.shields.io/badge/types-included-1b64be)](html_report/py.typed)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0b8a24)](LICENSE)
+
+</div>
+
+Run a Python script and get **one HTML file with everything it did**: what it printed and logged, its tables and plots, and where it crashed. The file opens in any browser, works offline, and can be sent to anyone.
+
+```bash
+python -m html_report train.py    # train.py needs no changes
+```
+
+<div align="center">
+
+[Installation](#installation) · [Quick start](#quick-start) · [What gets captured](#what-gets-captured) · [What's in a report](#whats-in-a-report) · [Crashes](#when-a-run-crashes-or-is-killed) · [Examples](#examples) · [Documentation](#documentation)
+
+</div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
-  <img alt="A generated report: a run summary with status, duration, Python version, git commit and counts of warnings, sections, tables and plots, followed by collapsible sections with tables, a highlighted code listing and timestamped console output." src="docs/images/report-light.png">
+  <img alt="A report of a training run: its status and duration, a timeline of its sections with a warning marked on it, Python version, host and git commit, and below that the settings, a code listing and the console output with timestamps." src="docs/images/report-light.png">
 </picture>
 
----
+## Why use it
 
-## Executive Summary
+The results of a script tend to end up all over the place: in the terminal, in a log file, in a plot window you have already closed. This package collects them in one report while you write code as usual.
 
-**The Universal HTML Report Generator** makes any Python script self-documenting.
-It quietly captures console output, logs, warnings, errors, tables and Matplotlib plots, then stitches them into one polished HTML file that you can open offline or send to anyone.
+- **Nothing to rewrite.** Run any script with `python -m html_report`, or add `report.init()` to it.
+- **Crashes don't cost you the report.** A failed run gets one too, with the error at the top. Even a run that is killed leaves behind what it had recorded.
+- **Plots you can explore.** Matplotlib figures become charts with values under the pointer and zoom, typically 2 to 10 KB each and without a plotting library in the page.
+- **Errors you can read.** Tracebacks show your code around each step and fold the steps inside libraries.
+- **Light.** No dependencies, and importing takes about 50 ms. A report loads nothing from the internet.
 
-Perfect for:
-
-- Data analysis pipelines
-- ML experiment tracking
-- Debug logging
-- ETL process reporting
-- Teaching, demos and research notes
-
-**In short:** write code as usual, and it does the reporting for you. ⚡
-
----
-
-## Business Problem
-
-Python projects often scatter results across terminals, notebooks and log files.
-That means context gets lost, especially when debugging or sharing work.
-
-**This package fixes that** by creating a single, reproducible report that collects everything your program produces, with no rewrites and no configuration.
-
-It's like having a built-in data diary that keeps perfect notes while you code.
-
----
-
-## Methodology
-
-**How it works**
-
-- While a report is running, it wraps `stdout`, `stderr`, the `logging` module, warnings and uncaught exceptions, and puts everything back when the report stops. Importing the package changes nothing.
-- It captures Matplotlib figures when you call `plt.show()`.
-- It formats DataFrames, dicts, lists and arrays into sortable tables.
-- It writes text, logs, tables, plots, code and errors into one self-contained HTML file that loads nothing from the internet.
-- It writes the report even when the program crashes, with the error at the top.
-
----
-
-## Features
-
-- **Zero-change mode:** `python -m html_report script.py` reports any script without editing it.
-- **Crash-proof:** a failed run still produces its report, marked **Failed**, with the full traceback.
-- **Run summary:** status, duration, command, Python version, host, git commit, and error/warning counts that jump to each one.
-- **Easy to read:** collapsible sections with a sidebar, search, filters by level, sortable tables, syntax-highlighted code, timestamps, light and dark themes, and print styles.
-- **Real logging support:** your `logging` setup keeps working, and records arrive in the report with their level, logger name and traceback.
-- **Lightweight:** no required dependencies. Importing takes about 70 ms, and pandas and matplotlib are only loaded when your own code uses them.
+It suits data pipelines, ML experiments, ETL jobs, debugging, teaching and research notes.
 
 ## Installation
 
-Requires Python 3.9 or newer and nothing else.
-
-Clone the repository, then from its folder:
+You need Python 3.9 or newer. This command also needs Git:
 
 ```bash
-pip install .            # the package
-pip install ".[all]"     # the package plus pandas and matplotlib
+pip install git+https://github.com/GhoshSrinjoy/Universal-Report-Generator.git
 ```
 
-To share a build with someone, run `pip install build` and then `python -m build`. They can install the resulting `dist/html_report-2.0.0-py3-none-any.whl` with `pip install html_report-2.0.0-py3-none-any.whl`.
+The package has no dependencies, and uses pandas and matplotlib if you have them. To install those too and try the [examples](#examples), clone the repository and run this in its folder:
+
+```bash
+pip install ".[all]"
+```
+
+To share a build with someone, run `pip install build` and then `python -m build`. They can install the `.whl` file from the `dist` folder with `pip install`.
 
 ## Quick start
 
-**1. Report any script, without changing it:**
+### 1. Report any script, without changing it
 
 ```bash
 python -m html_report train.py --epochs 10      # writes train_report.html
 html-report -o reports/run.html --open train.py # the same, as an installed command
 ```
 
-**2. Report a script from inside it:**
+### 2. Report a script from inside it
 
 ```python
 import html_report as report
@@ -98,7 +81,7 @@ report.success("Loaded 12,000 rows")
 # The report is written when the script ends, even if it crashes.
 ```
 
-**3. Report one block of code:**
+### 3. Report one block of code
 
 ```python
 with report.report(title="Model training", filename="reports/training.html"):
@@ -110,13 +93,48 @@ with report.report(title="Model training", filename="reports/training.html"):
 
 | Source | In the report |
 | --- | --- |
-| `print()`, `sys.stdout`, `sys.stderr` | Console blocks with timestamps. Progress bars collapse to their final state. |
+| `print()`, `sys.stdout`, `sys.stderr` | Console output with timestamps. Progress bars collapse to their final state. |
 | `logging` | Entries with level, message, logger name and traceback |
-| `warnings.warn()` | Warning entries with the file and line that raised them |
-| `plt.show()` | Every open figure, as an image |
-| An uncaught exception | An exception card with the traceback, and a **Failed** status |
+| `warnings.warn()` | Warnings with the line of code that raised them |
+| `plt.show()` | Every open figure, as an interactive chart or a picture |
+| An uncaught exception | The error with the code around each step, and a **Failed** status |
 
-Everything still appears in your terminal as usual.
+Everything still appears in your terminal as usual. While a report is running, the package wraps these sources, and it puts them back when the report stops. Importing it changes nothing.
+
+Output that subprocesses and C extensions write straight to the terminal isn't captured. See [Limits](docs/guide.md#limits).
+
+## What's in a report
+
+- **Summary:** status, duration, command, Python version, host and git commit, and links to the first error and the first warning
+- **Timeline and side panel:** how long each section took, and where the warnings and errors are. The panel folds away.
+- **Search and filters:** find one line in a long log, or hide what you don't need
+- **Tables** that sort when you click a column, and **code** with syntax highlighting
+- **Charts** made from your matplotlib figures, as below
+- **Light and dark themes,** and a layout for printing
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chart-dark.png">
+  <img alt="A chart of loss and accuracy over eight epochs. The pointer is at epoch 5, and a small box shows both values there: loss 0.1324, accuracy 0.9055." src="docs/images/chart-light.png">
+</picture>
+
+Point at a chart to read its values, drag across it to zoom in, click a name in the legend to hide it, or open the numbers as a table. Figures that need more than that, such as heat maps, stay pictures. The guide lists [what becomes a chart](docs/guide.md#interactive-charts) and how to turn this off.
+
+## When a run crashes or is killed
+
+| The run | You get |
+| --- | --- |
+| ends normally | The report, marked **Succeeded** or **Completed** |
+| crashes, or you press Ctrl+C | The report, marked **Failed** or **Interrupted**, with the error at the top |
+| is killed, for example because it runs out of memory | `<name>.partial.html`, with everything recorded until then |
+
+The last one is an unfinished copy of the report that is kept up to date while the program runs. You can open it at any time to see how a long run is doing. Once the report itself is written, the copy is deleted.
+
+This is how the report shows an error, here one that was caused by another:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/error-dark.png">
+  <img alt="An uncaught RuntimeError in a report. Two steps of the program are shown with the lines of code around them, and the lines that failed are marked. Below follows the JSON error that caused it, with three steps in the standard library folded." src="docs/images/error-light.png">
+</picture>
 
 ## API at a glance
 
@@ -133,6 +151,8 @@ Everything still appears in your terminal as usual.
 | `save(filename)` / `stop()` | Write the report / stop capturing |
 | `HTMLReporter(...)` | Manage several reports yourself |
 
+All parameters are in the [API reference](docs/api.md).
+
 ## Examples
 
 Runnable scripts in [examples/](examples/README.md):
@@ -141,7 +161,7 @@ Runnable scripts in [examples/](examples/README.md):
 | --- | --- |
 | [quickstart.py](examples/quickstart.py) | The basics: `init()`, sections, tables, log levels |
 | [context_manager.py](examples/context_manager.py) | One report per dataset with `with report.report(...)` |
-| [ml_training.py](examples/ml_training.py) | Progress bars, logging, metric tables and a loss curve |
+| [ml_training.py](examples/ml_training.py) | Progress bars, logging, metric tables and an interactive loss curve |
 | [etl_pipeline.py](examples/etl_pipeline.py) | A logging-based job with warnings and a handled error |
 | [crash_report.py](examples/crash_report.py) | What a crashed run's report looks like |
 | [plain_script.py](examples/plain_script.py) | A script with no html_report code, run through the command line |
@@ -150,13 +170,19 @@ Runnable scripts in [examples/](examples/README.md):
 
 ## Documentation
 
-- [User guide](docs/guide.md): how reports are made, what's captured, how runs end, reading a report, logging, plots, Jupyter, privacy, troubleshooting
+- [User guide](docs/guide.md): what's captured, how runs end, reading a report, logging, plots, Jupyter, sharing reports safely, limits, troubleshooting
 - [API reference](docs/api.md): every function, parameter and accepted table input
 - [Command line](docs/cli.md): options, exit codes, and combining the runner with the API
 
-## Upgrading from version 1
+## Upgrading
 
-`import html_report_generator` still works and gives you the same module, and every version 1 function keeps its signature. What changed:
+**From 2.0.** Three things look different, and two of them can be turned off:
+
+- Matplotlib figures become interactive charts where possible. For pictures, pass `interactive_plots=False` or use `--picture-plots`.
+- While a program runs, there is a `<name>.partial.html` file next to its report. To do without it, pass `partial=False` or use `--no-partial`.
+- A dict with a few single values is shown side by side instead of as a table.
+
+**From version 1.** `import html_report_generator` still works and gives you the same module, and every version 1 function keeps its signature. What changed:
 
 - Importing no longer switches matplotlib to the `Agg` backend, and `plt.show()` no longer closes your figures before showing them.
 - A script that calls `init()` now writes `report.html` at exit if you never saved, or if it crashed. Turn this off with `init(autosave=False)`.
