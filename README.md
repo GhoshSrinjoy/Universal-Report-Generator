@@ -5,7 +5,7 @@
 *"I told my script to write a report about itself. It hasn't stopped since."*
 
 [![Tests](https://github.com/GhoshSrinjoy/Universal-Report-Generator/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/GhoshSrinjoy/Universal-Report-Generator/actions/workflows/tests.yml)
-[![PyPI version](https://img.shields.io/pypi/v/universal-html-report?color=1b64be)](https://pypi.org/project/universal-html-report/)
+[![PyPI version](https://img.shields.io/pypi/v/universal-html-report?label=PyPI&color=1b64be)](https://pypi.org/project/universal-html-report/)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?logo=python&logoColor=white)](#installation)
 [![Tested on Windows and Linux](https://img.shields.io/badge/tested%20on-Windows%20%7C%20Linux-1b64be)](#development)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-0b8a24)](#installation)
