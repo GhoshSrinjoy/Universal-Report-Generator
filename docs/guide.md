@@ -215,7 +215,7 @@ The file is static. It loads nothing from the internet and sends nothing anywher
 
 ## Limits
 
-- **Not captured:** output written directly to the operating system's file descriptors (by subprocesses or C extensions), bytes written to `sys.stdout.buffer`, and output from `multiprocessing` child processes.
+- **Not captured:** output written directly to the operating system's file descriptors (by subprocesses or C extensions), bytes written to `sys.stdout.buffer`, and output from `multiprocessing` child processes. A report covers the process that started it. To report on a worker process as well, use `with report.report(...)` inside the function it runs, with a file name of its own.
 - **Long console output:** each block of console output keeps its first and last 5,000 lines (`max_console_lines`, default 10,000) and says how many lines in between were left out.
 - **Very long lines:** a line that still has no newline after 64 KB is recorded at that point anyway.
 - **Tables** show 500 rows by default (`max_rows`) and say how many there were in total.

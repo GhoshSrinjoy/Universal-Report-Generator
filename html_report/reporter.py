@@ -19,13 +19,26 @@ from collections.abc import Mapping
 from typing import Any, Dict, List, Optional, Sequence
 
 from . import capture, charts, render, runinfo, tables, tracebacks
-from .partial import PartialReport, starting_worker
+from .partial import PartialReport
 
 _MAX_DETAILED = 200  # tracebacks shown step by step; the text is enough for the rest of a flood
 
 
 def _interactive() -> bool:
     return "ipykernel" in sys.modules or hasattr(sys, "ps1") or bool(sys.flags.interactive)
+
+
+def _starting_worker() -> bool:
+    """Whether this is a worker process that is just starting, and running the script's top level again.
+
+    ``multiprocessing`` does that wherever it doesn't simply fork, and so does the process it
+    forks its workers from. ``multiprocess`` is a variant of it that some libraries use.
+    """
+    for name in ("multiprocessing.process", "multiprocess.process"):
+        process = sys.modules.get(name)
+        if process is not None and getattr(process.current_process(), "_inheriting", False):
+            return True
+    return False
 
 
 def _level_name(level: Any) -> str:
@@ -88,6 +101,7 @@ class HTMLReporter:
         self._saved_to: Optional[str] = None
         self._figures: "weakref.WeakKeyDictionary[Any, bytes]" = weakref.WeakKeyDictionary()
         self._copy: Optional[PartialReport] = None  # the unfinished copy kept on disk while capturing
+        self._duplicate = False  # made by a worker process that ran the script's init() again
 
     def __repr__(self):
         state = "capturing" if self.capturing else "stopped"
@@ -100,8 +114,9 @@ class HTMLReporter:
         if not self.capturing:
             self.capturing = True
             self.end_time = None
+            self._duplicate = _starting_worker()
             capture.activate(self)
-            if self.partial and self._copy is None and not starting_worker():
+            if self.partial and self._copy is None and not self._duplicate:
                 self._copy = PartialReport(self, capture.pending_lines)
                 weakref.finalize(self, self._copy.release).atexit = False
             with self._lock:
@@ -303,10 +318,14 @@ class HTMLReporter:
         self._add_figure(_figure_title(fig), fig, png)
 
     def _at_exit(self) -> None:
-        """Interpreter exit: write the report if it was never saved or the program crashed."""
+        """Interpreter exit: write the report if it was never saved or the program crashed.
+
+        Not in a worker process that only ran the script's init() again: that would replace the
+        report of the program, which may even have ended already.
+        """
         if not self.capturing:
             return
-        wanted = self.autosave and (self._saved_to is None or self._fatal is not None)
+        wanted = self.autosave and not self._duplicate and (self._saved_to is None or self._fatal is not None)
         path = self._saved_to or self.filename or "report.html"
         self.stop()
         if wanted:

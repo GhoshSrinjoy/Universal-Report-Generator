@@ -1,4 +1,5 @@
 """The unfinished copy (<name>.partial.html): what a killed run leaves behind, and that nothing else does."""
+import multiprocessing
 import os
 import re
 import subprocess
@@ -332,29 +333,32 @@ def test_two_programs_with_the_same_report_name(start_py, tmp_path):
     assert "this is the first" in page and "this is the second" not in page
 
 
-@pytest.mark.parametrize("method", ["spawn", "fork"])
-def test_pool_workers_leave_the_report_alone(run_py, tmp_path, method):
-    if method == "fork" and not hasattr(os, "fork"):
-        pytest.skip("needs fork")
-    proc = run_py(f"""
+@pytest.mark.parametrize("ending", ["killed", "finished"])
+@pytest.mark.parametrize("method", multiprocessing.get_all_start_methods())
+def test_pool_workers_leave_the_report_alone(run_py, tmp_path, method, ending):
+    proc = run_py("""
         import multiprocessing, os, sys
         import html_report as report
-        report.init(filename="pool.html")          # at the top level: spawned workers run this too
+        report.init(filename="pool.html")          # at the top level: workers run this too, unless they are forked
 
         def work(n):
             print("in a worker")
             return n * n, sorted(f for f in os.listdir(".") if f.endswith(".html"))
 
         if __name__ == "__main__":
+            method, ending = sys.argv[1:]
             print("in the parent")
-            with multiprocessing.get_context("{method}").Pool(2) as pool:
+            with multiprocessing.get_context(method).Pool(2) as pool:  # kills the workers that are left at its end
                 results = pool.map(work, range(4))
+                if ending == "finished":
+                    pool.close()
+                    pool.join()
             print("squares", [r[0] for r in results])
             assert all(r[1] == ["pool.partial.html"] for r in results), results
             print("after the pool")
             sys.stdout.flush()
             os._exit(0)
-    """)
+    """, method, ending)
     assert proc.returncode == 0, proc.stderr
     assert files(tmp_path) == ["pool.partial.html"]
     page = read(tmp_path / "pool.partial.html")

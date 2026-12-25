@@ -1,5 +1,8 @@
 """How a run ends: crashes, autosave at exit, context manager, threads (fresh interpreters)."""
+import multiprocessing
 from pathlib import Path
+
+import pytest
 
 from .conftest import status_of
 
@@ -117,6 +120,35 @@ def test_exception_in_a_thread_is_recorded(run_py, tmp_path):
     page = read(tmp_path, "t.html")
     assert "Exception in thread worker-1" in page and "main continues" in page
     assert status_of(page) == "completed"  # a thread failure doesn't fail the run
+
+
+@pytest.mark.parametrize("method", multiprocessing.get_all_start_methods())
+def test_worker_processes_do_not_replace_the_report(run_py, tmp_path, method):
+    # Except when they are forked, they run the script's init() again. So does the process that "forkserver"
+    # forks them from, and that one ends after the program.
+    proc = run_py("""
+        import multiprocessing, sys
+        from concurrent.futures import ProcessPoolExecutor
+        import html_report as report
+        report.init("The program", filename="r.html")
+
+        def work(n):
+            print("printed by a worker")
+            with report.report(f"Worker {n}", f"worker-{n}.html"):
+                print("square:", n * n)
+
+        if __name__ == "__main__":
+            executor = ProcessPoolExecutor(2, mp_context=multiprocessing.get_context(sys.argv[1]))
+            list(executor.map(work, [2, 3]))
+            print("all squares calculated")
+            report.save()  # while the workers are still running
+    """, method)
+    assert proc.returncode == 0, proc.stderr
+    assert sorted(p.name for p in tmp_path.glob("*.html")) == ["r.html", "worker-2.html", "worker-3.html"]
+    page = read(tmp_path, "r.html")
+    assert "<h1>The program</h1>" in page and "all squares calculated" in page and "printed by a worker" not in page
+    assert proc.stdout.count("Report saved to r.html") == 1
+    assert "square: 9" in read(tmp_path, "worker-3.html")  # one that a worker makes on purpose is written
 
 
 def test_import_does_not_load_heavy_libraries_or_change_anything(run_py):

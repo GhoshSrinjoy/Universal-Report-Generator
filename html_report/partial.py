@@ -9,7 +9,6 @@ normally, so a file that is left behind belongs to a run that was killed.
 from __future__ import annotations
 
 import os
-import sys
 import threading
 import time
 import weakref
@@ -33,15 +32,6 @@ _ENDED = (b"<!DOCTYPE html>\n<title>Finished</title>\n<p>This was a temporary co
           b"that wrote it has ended normally, so this file can be deleted.</p>\n")
 
 _on_disk: Set["PartialReport"] = set()
-
-
-def starting_worker() -> bool:
-    """Whether a new ``multiprocessing`` worker is re-running the main script, ``init()`` included.
-
-    That report isn't the run's report, and pools end their workers by killing them.
-    """
-    process = sys.modules.get("multiprocessing.process")
-    return process is not None and getattr(process.current_process(), "_inheriting", False)
 
 
 def release_all() -> None:
