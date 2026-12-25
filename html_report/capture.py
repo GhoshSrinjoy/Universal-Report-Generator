@@ -12,13 +12,15 @@ import functools
 import importlib.util
 import io
 import logging
+import os
 import sys
 import threading
 import time
-import traceback
 import warnings
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+
+from . import partial, tracebacks
 
 if TYPE_CHECKING:  # pragma: no cover
     from .reporter import HTMLReporter
@@ -46,8 +48,25 @@ def passthrough():
         _tls.depth -= 1
 
 
+_HERE = passthrough.__wrapped__.__code__.co_filename  # type: ignore[attr-defined]
+
+
 def _suppressed() -> bool:
     return getattr(_tls, "depth", 0) > 0
+
+
+@contextmanager
+def no_warnings():
+    """Warnings raised in this block (this thread only) are dropped.
+
+    For our own calls into other libraries. warnings.catch_warnings() would affect the whole
+    process: used by two threads at once, it can turn off warnings for the rest of the run.
+    """
+    before, _tls.no_warnings = getattr(_tls, "no_warnings", False), True
+    try:
+        yield
+    finally:
+        _tls.no_warnings = before
 
 
 def _visible(line: str) -> str:
@@ -101,6 +120,8 @@ class StreamCapture(io.TextIOBase):
             self._partial = _compact(rest)
         for line in lines:
             _dispatch_line(self.stream, _visible(line))
+        if "\r" in text and self._partial:
+            _broadcast("_pending_changed")
 
     def flush_partial(self) -> None:
         """Record a pending line that never got its newline."""
@@ -111,6 +132,8 @@ class StreamCapture(io.TextIOBase):
             _dispatch_line(self.stream, rest)
 
     def flush(self):
+        if self._partial and self.live:
+            _broadcast("_pending_changed")
         if self.original is not None:
             self.original.flush()
 
@@ -152,6 +175,12 @@ def _dispatch_line(stream: str, text: str) -> None:
         rep._add_console_line(ts, stream, text)
 
 
+def pending_lines() -> List[Tuple[str, str]]:
+    """Text that has no newline yet, such as a progress bar, as (stream, what the terminal shows)."""
+    texts = [(cap.stream, _visible(cap._partial)) for cap in (_out, _err) if cap is not None and cap.live]
+    return [(stream, text) for stream, text in texts if text]
+
+
 def _broadcast(method: str, *args, **kwargs) -> None:
     for rep in list(_active):
         try:
@@ -172,6 +201,8 @@ def activate(rep: "HTMLReporter") -> None:
         _active.append(rep)
         if not _atexit_registered:
             atexit.register(_at_exit)
+            if hasattr(os, "register_at_fork"):
+                os.register_at_fork(after_in_child=_after_fork_in_child)
             _atexit_registered = True
 
 
@@ -202,6 +233,18 @@ def _at_exit() -> None:
             rep._at_exit()
         except Exception:
             pass
+    partial.release_all()
+
+
+def _after_fork_in_child() -> None:
+    """Replace the locks: one that another thread held during the fork would stay locked here forever."""
+    global _lock
+    _lock = threading.RLock()
+    for cap in (_out, _err):
+        if cap is not None:
+            cap._buf_lock = threading.Lock()
+    for rep in _active:
+        rep._lock = threading.RLock()
 
 
 def _wrap(stream, name: str) -> StreamCapture:
@@ -280,13 +323,30 @@ def _make_thread_excepthook(original, generation):
 
 # -- warnings ----------------------------------------------------------------
 
+def _caller(lineno: int) -> Tuple[str, int]:
+    """Where the program called the function of this module that is now at *lineno*."""
+    frame = sys._getframe(1)
+    while frame.f_back is not None and (frame.f_code.co_filename, frame.f_lineno) != (_HERE, lineno):
+        frame = frame.f_back
+    frame = frame.f_back or frame
+    return frame.f_code.co_filename, frame.f_lineno
+
+
 def _make_showwarning(original, generation):
     # logging.captureWarnings() routes warnings through logging, which we record already.
     via_logging = original is getattr(logging, "_showwarning", None)
 
     def showwarning(message, category, filename, lineno, file=None, line=None):
+        if _live(generation) and getattr(_tls, "no_warnings", False):
+            return None
+        wrapped = filename == _HERE  # it points at our stand-in for plt.show(), not at the program
+        if wrapped:
+            filename, lineno = _caller(lineno)
+            line = None
+        in_report = wrapped and "cannot be shown" in str(message)  # not on the screen, but the report has the plot
         if _live(generation) and file is None and not via_logging:
-            _broadcast("_record_warning", message, category, filename, lineno)
+            if not in_report:
+                _broadcast("_record_warning", message, category, filename, lineno)
             with passthrough():
                 return original(message, category, filename, lineno, file, line)
         return original(message, category, filename, lineno, file, line)
@@ -310,14 +370,15 @@ def _make_call_handlers(original, generation):
             message = record.getMessage()
         except Exception:
             message = str(record.msg)
-        details = []
+        details, errors = [], []
         if record.exc_info and record.exc_info[0] is not None:
-            details.append("".join(traceback.format_exception(*record.exc_info)).rstrip())
+            text, errors = tracebacks.describe(*record.exc_info)
+            details.append(text)
         if record.stack_info:
             details.append(record.stack_info)
         for rep in targets:
             try:
-                rep._record_log(record, message, "\n".join(details) or None)
+                rep._record_log(record, message, "\n".join(details) or None, errors)
             except Exception:
                 pass
         with passthrough():  # the handlers' console copy would duplicate the entry just made

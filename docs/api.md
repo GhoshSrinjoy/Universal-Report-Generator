@@ -18,7 +18,7 @@ The module-level functions work on the *current report*, which is the one starte
 
 ```python
 init(title="Execution Report", theme="light", *, filename=None, autosave=None,
-     capture_logging=True, run_info=True) -> HTMLReporter
+     capture_logging=True, run_info=True, partial=None, interactive_plots=True) -> HTMLReporter
 ```
 
 Starts capturing into a new report and makes it the current report. A report previously started with `init()` is stopped first.
@@ -31,6 +31,8 @@ Starts capturing into a new report and makes it the current report. A report pre
 | `autosave` | Write the report at exit if it was never saved, or if the program crashed. Default: on in scripts, off in Jupyter and the interactive prompt. |
 | `capture_logging` | Record `logging` output as structured entries. With `False`, log output printed to the console is kept as plain console lines. |
 | `run_info` | Show the command line, Python version, host, working directory and git commit in the header. |
+| `partial` | Keep an unfinished copy of the report on disk while the program runs, so that something is left if it is killed. Default: the same as `autosave`. See [If the process is killed](guide.md#if-the-process-is-killed). |
+| `interactive_plots` | Show matplotlib figures as interactive charts where possible. With `False`, all of them are pictures. See [Plots](guide.md#plots). |
 
 Returns the new [`HTMLReporter`](#htmlreporter).
 
@@ -40,7 +42,7 @@ Under [`python -m html_report`](cli.md), `init()` joins the command line's repor
 
 ```python
 report(title="Execution Report", filename="report.html", theme="light", *,
-       capture_logging=True, run_info=True)
+       capture_logging=True, run_info=True, partial=True, interactive_plots=True)
 ```
 
 A context manager. Everything inside the `with` block is captured into a separate report, which is saved to `filename` when the block ends. The `with` statement gives you that `HTMLReporter`.
@@ -54,6 +56,7 @@ with report.report(title="Load step", filename="reports/load.html") as rep:
 - If the block raises, the exception and its traceback are recorded, the status is **Failed** (**Interrupted** for Ctrl+C), the report is saved, and the exception continues as usual.
 - `sys.exit(code)` inside the block sets the status from the exit code.
 - If saving fails while an exception is on its way out, you get a warning instead of a second exception, so the original error is never hidden.
+- If the process is killed inside the block, the [unfinished copy](guide.md#if-the-process-is-killed) is left.
 
 Inside the block, `report.table()` and the other functions add to this report. After the block, the previous current report becomes current again. Blocks can be nested; an outer report also receives the console output of an inner block.
 
@@ -102,7 +105,7 @@ exception(message="", metadata=None)
 
 `exception()` is `error()` with the traceback attached; call it inside an `except` block. Without a message, it uses the exception itself (`KeyError: 'id'`).
 
-The header counts errors and warnings, and each section shows its own counts in the sidebar.
+The header counts errors and warnings, and each section shows its own counts in the side panel.
 
 ```python
 report.success("Model saved")
@@ -121,7 +124,7 @@ except OSError:
 section(title) -> None
 ```
 
-Starts a new section. Everything recorded after it belongs to it until the next section. Sections can be folded, and they are listed in the sidebar with their error and warning counts.
+Starts a new section. Everything recorded after it belongs to it until the next section. Sections can be folded, and they are listed in the side panel with their error and warning counts.
 
 ### `table`
 
@@ -133,7 +136,7 @@ table(data, title="Table", *, headers=None, max_rows=500) -> None
 | --- | --- |
 | pandas `DataFrame` | Its columns. The index is shown as row headers, unless it is the plain 0, 1, 2... index. |
 | pandas `Series` | One column, named after the series, with its index |
-| `dict` of single values | A Key / Value table, e.g. `{"accuracy": 0.95, "f1": 0.91}` |
+| `dict` of single values | A Key / Value table, e.g. `{"accuracy": 0.95, "f1": 0.91}`. Up to 8 short values are shown side by side instead, unless you pass `headers`. |
 | `dict` of lists | One column per key, e.g. `{"name": ["Ann", "Bob"], "age": [31, 27]}`; shorter columns are padded |
 | `list` of dicts | One row per dict; the columns are every key seen, in order |
 | `list` of lists or tuples | Rows. **The first row is the header** unless you pass `headers`. |
@@ -154,14 +157,14 @@ The data is copied when you call `table()`, so later changes to it don't change 
 plot(fig=None, title="Plot", *, close=True, dpi=150) -> None
 ```
 
-Adds a matplotlib figure as a PNG image.
+Adds a matplotlib figure: as an [interactive chart](guide.md#interactive-charts) if everything in it can be shown that way, and as a PNG picture otherwise.
 
 | Parameter | Description |
 | --- | --- |
 | `fig` | The figure. Default: the current figure. If no figure is open, nothing is added and a warning is issued. Any object with a matplotlib-style `savefig()` works, such as seaborn's `FacetGrid`. |
-| `title` | Shown above the image. |
+| `title` | Shown above the plot. |
 | `close` | Close the figure afterwards (default). Pass `False` to keep using it. |
-| `dpi` | Image resolution. |
+| `dpi` | Resolution of the picture. It makes no difference to an interactive chart. |
 
 Often you don't need `plot()` at all: while a report is capturing, `plt.show()` adds every open figure on its own. See [Plots](guide.md#plots).
 
@@ -177,7 +180,8 @@ Adds a code listing. Indentation shared by every line, and blank lines at the st
 
 ```python
 HTMLReporter(title="Execution Report", theme="light", *, filename=None, autosave=None,
-             capture_logging=True, run_info=True, max_console_lines=10000)
+             capture_logging=True, run_info=True, max_console_lines=10000, partial=None,
+             interactive_plots=True)
 ```
 
 A report you manage yourself. Creating one doesn't start capturing; call `start()`.
@@ -205,6 +209,8 @@ rep.save()
 | `capturing` | Whether it is capturing right now. |
 | `exit_code` | Set it if you know the program's exit code: `0` marks the run as succeeded, anything else as failed. |
 | `title`, `theme`, `filename`, `autosave`, `capture_logging` | The settings. You can change them any time before saving. |
+| `partial` | Whether an unfinished copy is kept on disk. Change it before `start()`. |
+| `interactive_plots` | Whether figures become interactive charts. A change applies to the figures you add from then on. |
 | `max_console_lines` | The most lines kept per block of console output. Beyond it, the first and last halves are kept. `None` keeps everything. |
 | `entries` | The recorded entries, as a list of dicts. The format may change between versions. |
 

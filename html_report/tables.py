@@ -45,6 +45,15 @@ def _is_scalar(value: Any) -> bool:
     return isinstance(value, (str, bytes)) or not isinstance(value, Iterable)
 
 
+def are_figures(data: Any, cells: Sequence[Sequence[Cell]]) -> bool:
+    """Whether *data* is a few short single values, like ``{"accuracy": 0.95, "loss": 0.12}``.
+
+    The report shows those as figures side by side instead of a long, thin table.
+    """
+    return (isinstance(data, Mapping) and 0 < len(data) <= 8 and all(_is_scalar(v) for v in data.values())
+            and all(len(text) <= 24 for row in cells for text, _ in row))
+
+
 def _label(column: Any) -> str:
     if isinstance(column, tuple):  # MultiIndex columns
         return " / ".join(str(part) for part in column if str(part))

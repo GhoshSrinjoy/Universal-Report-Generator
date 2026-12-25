@@ -37,7 +37,7 @@ history = []
 for epoch in range(1, config["epochs"] + 1):
     for step in range(1, 21):  # a progress bar, drawn the way tqdm draws one
         sys.stderr.write(f"\repoch {epoch} [{'#' * (step // 2):<10}] {step}/20")
-        time.sleep(0.005)
+        time.sleep(0.01)
     sys.stderr.write("\n")
     loss = 0.7 * math.exp(-0.35 * epoch) + random.uniform(0, 0.02)
     accuracy = 1 - loss / 1.4
@@ -57,5 +57,6 @@ plt.legend()
 plt.show()  # added to the report automatically
 
 report.section("Evaluation")
+time.sleep(0.4)  # stands in for running the model on the test set
 report.table({"accuracy": 0.912, "precision": 0.894, "recall": 0.931, "f1": 0.912}, title="Test set")
 report.success("Model saved to model.pkl")

@@ -37,7 +37,9 @@
     btn.type = "button";
     btn.setAttribute("aria-pressed", "true");
     btn.title = "Show or hide " + LABELS[kind].toLowerCase();
-    btn.textContent = LABELS[kind] + " " + counts[kind];
+    btn.className = "k-" + kind;
+    btn.textContent = LABELS[kind];
+    btn.appendChild(document.createElement("b")).textContent = counts[kind].toLocaleString("en-US");
     btn.addEventListener("click", function () {
       var shown = btn.getAttribute("aria-pressed") === "true";
       btn.setAttribute("aria-pressed", String(!shown));
@@ -126,7 +128,7 @@
     });
   });
 
-  // Copy buttons on code blocks
+  // Copy buttons on code and tracebacks
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
     return new Promise(function (resolve, reject) {
@@ -143,7 +145,7 @@
   $$(".copy").forEach(function (btn) {
     btn.hidden = false;
     btn.addEventListener("click", function () {
-      var code = $("code", btn.closest(".block"));
+      var code = $(".src-code code, pre.tb", btn.closest(".entry"));
       copyText(code ? code.textContent : "").then(
         function () { btn.textContent = "Copied"; },
         function () { btn.textContent = "Copy failed"; });
@@ -171,7 +173,16 @@
   });
   if (location.hash) reveal(location.hash.slice(1));
 
-  // Sidebar: highlight the section being read
+  // Side panel: shown or hidden, as it was left in the last report. Some browsers refuse storage for local files.
+  var toc = $(".toc");
+  if (toc) {
+    try { if (localStorage.getItem("html_report.sections") === "hidden") toc.open = false; } catch (err) { /* stays open */ }
+    $("summary", toc).addEventListener("click", function () {
+      try { localStorage.setItem("html_report.sections", toc.open ? "hidden" : "shown"); } catch (err) { /* not remembered */ }
+    });
+  }
+
+  // ... and it highlights the section being read
   var tocLinks = $$(".toc a[href^='#s']");
   if (tocLinks.length && "IntersectionObserver" in window) {
     var byId = {};
@@ -187,7 +198,11 @@
   }
 
   // Printing shows everything
-  window.addEventListener("beforeprint", function () { $$("details").forEach(function (d) { d.open = true; }); });
+  var unfolded = [];  // for printing: the sections and tracebacks to fold again afterwards
+  window.addEventListener("beforeprint", function () {
+    $$(".sec:not([open]), .why:not([open])").forEach(function (d) { d.open = true; unfolded.push(d); });
+  });
+  window.addEventListener("afterprint", function () { unfolded.splice(0).forEach(function (d) { d.open = false; }); });
 
   root.setAttribute("data-ready", "1");
 })();

@@ -157,6 +157,7 @@ def test_code_is_dedented_and_highlighted():
     "unicode = 'héllo → 世界'\n",
     "broken = (1, 2\n",
     "  bad indent\n x\n",
+    "open('caf\udce9')\n",
 ])
 def test_highlighting_never_changes_the_code(source):
     rendered = highlight(source, "python")

@@ -50,13 +50,16 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--theme", choices=THEMES, default="auto", help="colour theme (default: auto)")
     parser.add_argument("--open", action="store_true", help="open the report in a browser when done")
     parser.add_argument("--no-logging", action="store_true", help="don't record logging module output")
+    parser.add_argument("--no-partial", action="store_true",
+                        help="don't keep an unfinished copy on disk while the script runs")
+    parser.add_argument("--picture-plots", action="store_true",
+                        help="add plots as pictures instead of interactive charts")
     return parser
 
 
 def _strip_runner_frames(tb):
     """Drop this module's and runpy's frames so the traceback starts in the user's script."""
-    ours = {os.path.normcase(os.path.abspath(f)) for f in (__file__, runpy.__file__)}
-    while tb is not None and os.path.normcase(os.path.abspath(tb.tb_frame.f_code.co_filename)) in ours:
+    while tb is not None and tb.tb_frame.f_globals.get("__name__") in (__name__, runpy.__name__):
         tb = tb.tb_next
     return tb
 
@@ -82,7 +85,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         sys.argv = [name, *args]
     output = opts.output or f"{stem}_report.html"
 
-    rep = HTMLReporter(title, opts.theme, filename=output, autosave=False, capture_logging=not opts.no_logging)
+    rep = HTMLReporter(title, opts.theme, filename=output, autosave=False, capture_logging=not opts.no_logging,
+                       partial=not opts.no_partial, interactive_plots=not opts.picture_plots)
     html_report._runner = html_report._reporter = rep
     rep.start()
     code = 0
@@ -109,7 +113,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         saved = rep.save(output, announce=False)
     except OSError as exc:
-        print(f"html_report: could not save the report to {output}: {exc}", file=sys.stderr)
+        print(rep._save_error(output, exc), file=sys.stderr)
         return code or 1
     print(f"html_report: report saved to {saved}", file=sys.stderr)
     if opts.open:

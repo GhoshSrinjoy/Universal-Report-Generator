@@ -35,13 +35,20 @@ _runner: Optional[HTMLReporter] = None  # set while running under ``python -m ht
 
 
 def init(title: str = _DEFAULT_TITLE, theme: str = "light", *, filename: Optional[str] = None,
-         autosave: Optional[bool] = None, capture_logging: bool = True, run_info: bool = True) -> HTMLReporter:
+         autosave: Optional[bool] = None, capture_logging: bool = True, run_info: bool = True,
+         partial: Optional[bool] = None, interactive_plots: bool = True) -> HTMLReporter:
     """Start capturing into a new report and make it the target of the module-level functions.
 
     A report previously started with ``init()`` is stopped first. When the program
     exits, the report is written to *filename* (default ``report.html``) if it was
     never saved or if the program crashed. Pass ``autosave=False`` to turn that off;
     it is off by default in Jupyter and the interactive prompt.
+
+    Until then, an unfinished copy is kept next to it (``report.partial.html``), which
+    is what remains if the process is killed. *partial* turns that on or off; by
+    default it goes with *autosave*.
+
+    Plots become interactive charts, unless *interactive_plots* is false.
     """
     global _reporter
     if _runner is not None and _runner.capturing:
@@ -52,8 +59,10 @@ def init(title: str = _DEFAULT_TITLE, theme: str = "light", *, filename: Optiona
         return _runner
     if _reporter is not None:
         _reporter.stop()
+        _reporter._drop_copy()
     _reporter = HTMLReporter(title, theme, filename=filename, autosave=autosave,
-                             capture_logging=capture_logging, run_info=run_info)
+                             capture_logging=capture_logging, run_info=run_info, partial=partial,
+                             interactive_plots=interactive_plots)
     _reporter.start()
     return _reporter
 
@@ -76,16 +85,19 @@ def _exit_status(code: Any) -> int:
 
 @contextmanager
 def report(title: str = _DEFAULT_TITLE, filename: str = "report.html", theme: str = "light", *,
-           capture_logging: bool = True, run_info: bool = True) -> Iterator[HTMLReporter]:
+           capture_logging: bool = True, run_info: bool = True, partial: bool = True,
+           interactive_plots: bool = True) -> Iterator[HTMLReporter]:
     """Capture everything inside the ``with`` block and save the report when it ends.
 
     If the block raises, the exception and its traceback are recorded, the report is
-    still saved, and the exception propagates as usual.
+    still saved, and the exception propagates as usual. If the process is killed, the
+    unfinished copy (``report.partial.html``) remains, unless *partial* is false.
     """
     global _reporter
     previous = _reporter
     rep = HTMLReporter(title, theme, filename=filename, autosave=False,
-                       capture_logging=capture_logging, run_info=run_info)
+                       capture_logging=capture_logging, run_info=run_info, partial=partial,
+                       interactive_plots=interactive_plots)
     _reporter = rep
     rep.start()
     in_flight = False
@@ -111,7 +123,7 @@ def report(title: str = _DEFAULT_TITLE, filename: str = "report.html", theme: st
             if not in_flight:
                 raise
             # Never let a failed save hide the exception that actually happened.
-            warnings.warn(f"html_report: could not save the report to {filename!r}: {exc}", stacklevel=3)
+            warnings.warn(rep._save_error(filename, exc), stacklevel=3)
 
 
 def stop() -> None:

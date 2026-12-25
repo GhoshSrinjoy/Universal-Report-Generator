@@ -6,19 +6,22 @@ import collections
 import datetime as _dt
 import hashlib
 import io
+import linecache
 import logging
 import os
 import sys
 import textwrap
 import threading
 import time
-import traceback
 import warnings
 import weakref
 from collections.abc import Mapping
 from typing import Any, Dict, List, Optional, Sequence
 
-from . import capture, render, runinfo, tables
+from . import capture, charts, render, runinfo, tables, tracebacks
+from .partial import PartialReport, starting_worker
+
+_MAX_DETAILED = 200  # tracebacks shown step by step; the text is enough for the rest of a flood
 
 
 def _interactive() -> bool:
@@ -62,13 +65,16 @@ class HTMLReporter:
     def __init__(self, title: str = "Execution Report", theme: str = "light", *,
                  filename: Optional[str] = None, autosave: Optional[bool] = None,
                  capture_logging: bool = True, run_info: bool = True,
-                 max_console_lines: Optional[int] = 10_000):
+                 max_console_lines: Optional[int] = 10_000, partial: Optional[bool] = None,
+                 interactive_plots: bool = True):
         self.title = title
         self.theme = theme
         self.filename = filename
         self.autosave = (not _interactive()) if autosave is None else autosave
+        self.partial = self.autosave if partial is None else partial
         self.capture_logging = capture_logging
         self.max_console_lines = max_console_lines
+        self.interactive_plots = interactive_plots
         self.entries: List[Dict[str, Any]] = []
         self.capturing = False
         self._t0 = time.time()
@@ -78,8 +84,10 @@ class HTMLReporter:
         self.run_info = runinfo.collect() if run_info else None
         self._lock = threading.RLock()
         self._fatal: Optional[Dict[str, Any]] = None
+        self._detailed = 0
         self._saved_to: Optional[str] = None
         self._figures: "weakref.WeakKeyDictionary[Any, bytes]" = weakref.WeakKeyDictionary()
+        self._copy: Optional[PartialReport] = None  # the unfinished copy kept on disk while capturing
 
     def __repr__(self):
         state = "capturing" if self.capturing else "stopped"
@@ -93,6 +101,11 @@ class HTMLReporter:
             self.capturing = True
             self.end_time = None
             capture.activate(self)
+            if self.partial and self._copy is None and not starting_worker():
+                self._copy = PartialReport(self, capture.pending_lines)
+                weakref.finalize(self, self._copy.release).atexit = False
+            with self._lock:
+                self._update_copy()
         return self
 
     def stop(self) -> None:
@@ -124,21 +137,31 @@ class HTMLReporter:
         entry.update(fields)
         with self._lock:
             self.entries.append(entry)
+            self._update_copy()
         return entry
+
+    def _update_copy(self, pending: bool = False) -> None:
+        if self._copy is not None:
+            self._copy.update(pending=pending)
 
     def log(self, message: Any, level: Any = "INFO", metadata: Optional[Mapping[str, Any]] = None,
             *, exc_info: bool = False) -> None:
         """Add a log line. *level* is a name ("INFO", "SUCCESS", ...) or a logging level number."""
+        if not isinstance(metadata, Mapping):
+            metadata = {} if metadata is None else {"value": metadata}
         fields: Dict[str, Any] = {"level": _level_name(level), "message": "" if message is None else str(message),
-                                  "metadata": dict(metadata) if isinstance(metadata, Mapping)
-                                  else ({} if metadata is None else {"value": metadata})}
+                                  "metadata": {str(k): render.meta_text(v) for k, v in metadata.items()}}
         if exc_info:
             etype, value, tb = sys.exc_info()
             if etype is not None:
-                fields["traceback"] = "".join(traceback.format_exception(etype, value, tb)).rstrip()
+                fields.update(self._traceback(*tracebacks.describe(etype, value, tb)))
                 if not fields["message"]:
                     fields["message"] = f"{etype.__name__}: {value}"
         self._entry("log", **fields)
+
+    def _traceback(self, text: str, errors: List[Dict[str, Any]]) -> Dict[str, Any]:
+        self._detailed += bool(errors)
+        return {"traceback": text, "errors": errors if self._detailed <= _MAX_DETAILED else []}
 
     def debug(self, message: Any, metadata: Optional[Mapping[str, Any]] = None) -> None:
         self.log(message, "DEBUG", metadata)
@@ -168,11 +191,14 @@ class HTMLReporter:
         """
         columns, rows, index_columns, total = tables.normalize(data, headers, max_rows)
         cells = [[tables.format_cell(v) for v in row] for row in rows]
-        self._entry("table", title=str(title), columns=columns, rows=cells,
-                    index_columns=index_columns, total_rows=total)
+        self._entry("table", title=str(title), columns=columns, rows=cells, index_columns=index_columns,
+                    total_rows=total, figures=headers is None and tables.are_figures(data, cells))
 
     def plot(self, fig: Any = None, title: str = "Plot", *, close: bool = True, dpi: int = 150) -> None:
-        """Add a matplotlib figure (default: the current one) as an image.
+        """Add a matplotlib figure (default: the current one).
+
+        It becomes an interactive chart. Figures with something in them that charts can't
+        show, and all figures if ``interactive_plots`` is off, are added as pictures.
 
         The figure is closed afterwards unless ``close=False``.
         """
@@ -186,7 +212,7 @@ class HTMLReporter:
             fig = plt.gcf()
         if not callable(getattr(fig, "savefig", None)):
             raise TypeError(f"plot() needs a matplotlib Figure (or an object with savefig()), got {type(fig).__name__}")
-        self._add_image(str(title), _png(fig, dpi))
+        self._add_figure(str(title), fig, _png(fig, dpi))
         if close and "matplotlib.pyplot" in sys.modules:
             try:
                 sys.modules["matplotlib.pyplot"].close(getattr(fig, "figure", fig))
@@ -215,39 +241,55 @@ class HTMLReporter:
             limit = self.max_console_lines
             if limit is None or len(block["lines"]) < limit // 2:
                 block["lines"].append(line)
-                return
-            # Keep the first and last lines of a flood of output; count what falls out between.
-            if block["tail"] is None:
-                block["tail"] = collections.deque(maxlen=max(1, limit - limit // 2))
-            if len(block["tail"]) == block["tail"].maxlen:
-                block["omitted"] += 1
-            block["tail"].append(line)
+            else:
+                # Keep the first and last lines of a flood of output; count what falls out between.
+                if block["tail"] is None:
+                    block["tail"] = collections.deque(maxlen=max(1, limit - limit // 2))
+                if len(block["tail"]) == block["tail"].maxlen:
+                    block["omitted"] += 1
+                block["tail"].append(line)
+            self._update_copy()
 
-    def _record_log(self, record: logging.LogRecord, message: str, exc_text: Optional[str]) -> None:
+    def _pending_changed(self) -> None:
+        """A line that has no newline yet changed, for example a progress bar."""
+        with self._lock:
+            self._update_copy(pending=True)
+
+    def _record_log(self, record: logging.LogRecord, message: str, exc_text: Optional[str],
+                    errors: Sequence[Dict[str, Any]] = ()) -> None:
         fields: Dict[str, Any] = {"level": record.levelname, "message": message, "metadata": {}}
         if record.name != "root":
             fields["logger"] = record.name
         if exc_text:
-            fields["traceback"] = exc_text
+            fields.update(self._traceback(exc_text, list(errors)))
         self._entry("log", ts=record.created, **fields)
 
     def _record_warning(self, message, category, filename, lineno) -> None:
         self._entry("log", level="WARNING", message=f"{category.__name__}: {message}", metadata={},
-                    location=f"{filename}:{lineno}")
+                    location=f"{filename}:{lineno}", line=linecache.getline(filename, lineno).strip())
 
     def _record_exception(self, etype, value, tb, *, fatal: bool, thread: Optional[str] = None) -> None:
-        te = traceback.TracebackException(etype, value, tb)
-        frame = te.stack[-1] if te.stack else None
+        text, errors = tracebacks.describe(etype, value, tb)
+        steps = [step for step in errors[0]["steps"] if "file" in step] if errors else []
+        # Where to look first: the last step in the user's own code, or else simply the last one.
+        step = next((s for s in reversed(steps) if not s["package"]), steps[-1] if steps else None)
+        try:
+            message = "" if value is None else str(value)
+        except Exception:
+            message = "(its message could not be read)"
         entry = self._entry(
-            "exception", exc_type=etype.__name__, message=str(value) if value is not None else "",
-            traceback="".join(te.format()).rstrip(), fatal=fatal, thread=thread,
-            location=f"{frame.filename}:{frame.lineno}" if frame else None,
-            func=frame.name if frame else None, line=frame.line if frame else None)
+            "exception", exc_type=etype.__name__, message=message, fatal=fatal, thread=thread,
+            location=f"{step['file']}:{step['line']}" if step else None, func=step["func"] if step else None,
+            **self._traceback(text, errors))
         if fatal and self._fatal is None:
             self._fatal = entry
 
-    def _add_image(self, title: str, png: bytes) -> None:
-        self._entry("plot", title=title, mime="image/png", data=base64.b64encode(png).decode("ascii"))
+    def _add_figure(self, title: str, fig: Any, png: bytes) -> None:
+        chart = None
+        if self.interactive_plots:
+            with capture.no_warnings():  # after savefig(), when matplotlib has settled on limits and labels
+                chart = charts.from_figure(fig, title)
+        self._entry("plot", title=title, mime="image/png", data=base64.b64encode(png).decode("ascii"), chart=chart)
 
     def _capture_figure(self, fig) -> None:
         """Called by ``plt.show()``: add the figure unless it is unchanged since it was last added."""
@@ -258,7 +300,7 @@ class HTMLReporter:
         if self._figures.get(fig) == digest:
             return
         self._figures[fig] = digest
-        self._add_image(_figure_title(fig), png)
+        self._add_figure(_figure_title(fig), fig, png)
 
     def _at_exit(self) -> None:
         """Interpreter exit: write the report if it was never saved or the program crashed."""
@@ -271,7 +313,18 @@ class HTMLReporter:
             try:
                 self.save(path)
             except Exception as exc:
-                print(f"html_report: could not save the report to {path}: {exc}", file=sys.stderr)
+                print(self._save_error(path, exc), file=sys.stderr)
+
+    def _save_error(self, path: Any, exc: BaseException) -> str:
+        copy = self._copy.path if self._copy is not None else None
+        return (f"html_report: could not save the report to {path}: {exc}"
+                + (f"\nhtml_report: what it had recorded is in {copy}" if copy else ""))
+
+    def _drop_copy(self) -> None:
+        """Nobody will save this report any more."""
+        if self._copy is not None:
+            with self._lock:
+                self._copy.release()
 
     # -- output ------------------------------------------------------------------
 
@@ -295,12 +348,29 @@ class HTMLReporter:
         mid-save never leaves a half-written report behind.
         """
         path = os.fspath(filename or self.filename or "report.html")
-        page = self.generate_html()
+        try:
+            self._write(path, self.generate_html())
+        except BaseException:
+            if self._copy is not None:
+                self._copy.keep = True  # until a save succeeds, it is all there is
+            raise
+        self._saved_to = path
+        if self._copy is not None:
+            with self._lock:
+                self._copy.saved()
+        if announce:
+            with capture.passthrough():
+                print(f"Report saved to {path}")
+        return path
+
+    @staticmethod
+    def _write(path: str, page: str) -> None:
         folder = os.path.dirname(os.path.abspath(path))
         os.makedirs(folder, exist_ok=True)
         tmp = os.path.join(folder, f".{os.path.basename(path)}.{os.getpid()}.{threading.get_ident()}.tmp")
         try:
-            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            # Undecodable file names and the like (lone surrogates) must not cost the whole report.
+            with open(tmp, "w", encoding="utf-8", errors="backslashreplace", newline="\n") as fh:
                 fh.write(page)
             os.replace(tmp, path)
         except BaseException:
@@ -309,8 +379,3 @@ class HTMLReporter:
             except OSError:
                 pass
             raise
-        self._saved_to = path
-        if announce:
-            with capture.passthrough():
-                print(f"Report saved to {path}")
-        return path
