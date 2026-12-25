@@ -1,0 +1,68 @@
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:  # a trial run: builds and checks the package, but doesn't upload it
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Point the README's links and pictures at this version (relative ones don't work on PyPI)
+        shell: python
+        run: |
+          import os, pathlib, re
+          repository, version = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF_NAME"]
+          readme = pathlib.Path("README.md")
+          text = readme.read_text(encoding="utf-8")
+          text = re.sub(r'((?:src|srcset)=")(?!https?:)', rf"\1https://raw.githubusercontent.com/{repository}/{version}/", text)
+          text = re.sub(r"(\]\()(?!https?:|#)", rf"\1https://github.com/{repository}/blob/{version}/", text)
+          readme.write_text(text, encoding="utf-8")
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Install the package into an empty environment and report a script with it
+        run: |
+          python -m venv "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP"
+          empty/bin/pip install "$GITHUB_WORKSPACE"/dist/*.whl
+          echo 'print("hello")' > hello.py
+          empty/bin/html-report hello.py
+          grep hello hello_report.html
+      - name: Compare the package's version with the tag of the release
+        if: github.event_name == 'release'
+        run: test "v$("$RUNNER_TEMP/empty/bin/python" -I -c 'import html_report; print(html_report.__version__)')" = "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: [tests, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/universal-html-report/
+    permissions:
+      id-token: write  # lets PyPI recognise this workflow, so that no password or token is needed
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

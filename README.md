@@ -5,7 +5,7 @@
 *"I told my script to write a report about itself. It hasn't stopped since."*
 
 [![Tests](https://github.com/GhoshSrinjoy/Universal-Report-Generator/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/GhoshSrinjoy/Universal-Report-Generator/actions/workflows/tests.yml)
-[![Version 2.1.0](https://img.shields.io/badge/version-2.1.0-1b64be)](#upgrading)
+[![PyPI version](https://img.shields.io/pypi/v/universal-html-report?color=1b64be)](https://pypi.org/project/universal-html-report/)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab?logo=python&logoColor=white)](#installation)
 [![Tested on Windows and Linux](https://img.shields.io/badge/tested%20on-Windows%20%7C%20Linux-1b64be)](#development)
 [![Dependencies: none](https://img.shields.io/badge/dependencies-none-0b8a24)](#installation)
@@ -45,19 +45,13 @@ It suits data pipelines, ML experiments, ETL jobs, debugging, teaching and resea
 
 ## Installation
 
-You need Python 3.9 or newer. This command also needs Git:
+You need Python 3.9 or newer:
 
 ```bash
-pip install git+https://github.com/GhoshSrinjoy/Universal-Report-Generator.git
+pip install universal-html-report
 ```
 
-The package has no dependencies, and uses pandas and matplotlib if you have them. To install those too and try the [examples](#examples), clone the repository and run this in its folder:
-
-```bash
-pip install ".[all]"
-```
-
-To share a build with someone, run `pip install build` and then `python -m build`. They can install the `.whl` file from the `dist` folder with `pip install`.
+In your code, you import it as `html_report`. It has no dependencies, and uses pandas and matplotlib if you have them. To install those too, run `pip install "universal-html-report[all]"`.
 
 ## Quick start
 
@@ -156,7 +150,7 @@ All parameters are in the [API reference](docs/api.md).
 
 ## Examples
 
-Runnable scripts in [examples/](examples/README.md):
+Runnable scripts in [examples/](examples/README.md). Clone the repository to try them:
 
 | Example | Shows |
 | --- | --- |
@@ -177,7 +171,7 @@ Runnable scripts in [examples/](examples/README.md):
 
 ## Upgrading
 
-**From 2.0.** Three things look different, and two of them can be turned off:
+**From 2.0.** The package has a new name, `universal-html-report`. Run `pip uninstall html-report` before you install it, because both contain the same files. Three things also look different, and two of them can be turned off:
 
 - Matplotlib figures become interactive charts where possible. For pictures, pass `interactive_plots=False` or use `--picture-plots`.
 - While a program runs, there is a `<name>.partial.html` file next to its report. To do without it, pass `partial=False` or use `--no-partial`.
@@ -195,9 +189,12 @@ Runnable scripts in [examples/](examples/README.md):
 ```bash
 pip install -e ".[dev]"
 python -m pytest
+python -m build    # writes the package files to dist/
 ```
 
 The tests also run on Windows and Linux, with Python 3.9, 3.12 and 3.15, for every pull request and every push to `main`.
+
+To publish a new version, raise it in `html_report/_version.py`, push that, and create a release whose tag is `v` plus the version, such as `v2.1.0`. [A workflow](.github/workflows/publish.yml) then runs the tests again and uploads the package to PyPI.
 
 ## License
 
